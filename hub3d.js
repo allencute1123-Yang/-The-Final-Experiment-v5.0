@@ -2171,6 +2171,7 @@ function initHub3D() {
       pushOutAABB(pos, r, 6.95, 8.78, -2.55, 0.28);
       pushOutAABB(pos, r, -8.4, -6.95, -0.25, 3.05);
       pushOutAABB(pos, r, -9.0, -8.25, -4.85, -2.75); // 回憶之門
+      pushOutAABB(pos, r, 5.05, 5.95, -5.75, -5.15);  // 控制終端
       pushOutAABB(pos, r, 6.55, 8.65, -5.85, -4.85);
     }
 
@@ -3441,4 +3442,246 @@ function hubPlus2Refresh() {
       ${ok ? `<button class="hub-btn" onclick="closeHubModal();ifStart()">出發</button>` : '<span style="color:#8a7a6a">🔒</span>'}</div>`;
     const title = box.querySelector('.hub-modal-title'); if (title && title.nextSibling) box.insertBefore(d, title.nextSibling.nextSibling); else box.appendChild(d);
   };
+}
+
+// =====================================================================
+// 擴充四：地下室控制終端（設定）、右上角任務引導、回憶之門精緻化、麻糬「坐下／跟上」
+// =====================================================================
+let hubTerm = null, hubDoor2 = null, hubQuest = { el: null, t: 0, min: false };
+const HUB_SIT_KEY = 'ztsy_shiba_stay', HUB_QMIN_KEY = 'ztsy_quest_min';
+
+function hubPlus4Build() {
+  const YB = -5.0;
+  const M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6 }, o || {}));
+  const mesh = (geo, m, x, y, z, p) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; p.add(o); return o; };
+  const canvasTex = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.userData = { cv }; return t; };
+
+  // ---------- 一、控制終端（第三章傳送門右側） ----------
+  { const g = new THREE.Group(); g.position.set(5.5, YB, -5.45); hubBasementGroup.add(g);
+    const metal = M(0x2a2e38, { metalness: 0.55, roughness: 0.45 }), dark = M(0x15171d, { metalness: 0.4, roughness: 0.5 }), brass = M(0xb8863a, { metalness: 0.7, roughness: 0.35 });
+    mesh(new THREE.BoxGeometry(0.84, 0.9, 0.5), metal, 0, 0.45, 0, g);                       // 機櫃
+    mesh(new THREE.BoxGeometry(0.88, 0.05, 0.54), brass, 0, 0.92, 0, g);                     // 銅邊
+    mesh(new THREE.BoxGeometry(0.7, 0.06, 0.3), dark, 0, 0.96, 0.1, g).rotation.x = -0.12;   // 鍵盤底座
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) mesh(new THREE.BoxGeometry(0.06, 0.02, 0.05), M(0x3a3f4c), -0.25 + c * 0.072, 1.0 - r * 0.008, 0.02 + r * 0.075, g);
+    const head = new THREE.Group(); head.position.set(0, 1.0, -0.12); head.rotation.x = -0.32; g.add(head);
+    mesh(new THREE.BoxGeometry(0.78, 0.58, 0.12), metal, 0, 0.32, 0, head);                  // 螢幕外框
+    const scr = canvasTex(256, 192, () => {}); const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.48), new THREE.MeshBasicMaterial({ map: scr })); scrMesh.position.set(0, 0.32, 0.065); head.add(scrMesh);
+    for (let i = 0; i < 4; i++) { const led = mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: [0x3cff8a, 0xffb34a, 0x3cc8ff, 0xff4a5a][i] }), -0.3 + i * 0.05, 0.75, 0.255, g); led.userData.k = i; }
+    mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), dark, 0.32, 1.7, -0.3, g);           // 往牆上的管線
+    mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 8), dark, -0.3, 1.55, -0.32, g);
+    const lt = new THREE.PointLight(0x4ad8ff, 0.7, 3.2, 2); lt.position.set(0, 1.5, 0.5); g.add(lt);
+    hubTerm = { g, scr, lt, leds: g.children.filter(o => o.userData && o.userData.k !== undefined) };
+    hubInteractables.unshift({ x: 5.5, y: YB, z: -4.55, radius: 0.95, label: '按 E 開啟【控制終端】（設定・難度・音量・按鍵）', action: hubOpenTerminal });
+  }
+
+  // ---------- 二、回憶之門（重新打造） ----------
+  if (hubDoor && hubDoor.swirl && hubDoor.swirl.parent) hubDoor.swirl.parent.visible = false;
+  { const g = new THREE.Group(); g.position.set(-8.72, YB, -3.8); g.rotation.y = Math.PI / 2; hubBasementGroup.add(g);
+    const stone = M(0x4f4a5e, { roughness: 0.92 }), stone2 = M(0x3a3648, { roughness: 0.95 }), trim = M(0x6e6488, { roughness: 0.8 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0xc58aff, emissive: 0x9a5aff, emissiveIntensity: 1.3, roughness: 0.4 });
+    // 台階
+    mesh(new THREE.BoxGeometry(2.7, 0.1, 0.75), stone2, 0, 0.05, 0.35, g); mesh(new THREE.BoxGeometry(2.3, 0.1, 0.45), stone, 0, 0.15, 0.22, g);
+    // 柱子：柱礎、柱身、刻紋、柱頭
+    for (const sx of [-1, 1]) {
+      const x = sx * 0.95;
+      mesh(new THREE.BoxGeometry(0.52, 0.28, 0.52), stone2, x, 0.34, 0, g);
+      mesh(new THREE.BoxGeometry(0.34, 2.05, 0.34), stone, x, 1.5, 0, g);
+      mesh(new THREE.BoxGeometry(0.5, 0.18, 0.5), trim, x, 2.6, 0, g);
+      for (let k = 0; k < 4; k++) { const rn = mesh(new THREE.BoxGeometry(0.1, 0.16, 0.02), glowMat, x, 0.85 + k * 0.42, 0.18, g); rn.castShadow = false; }
+    }
+    // 拱圈（半圓）＋楔形拱石
+    const arch = mesh(new THREE.TorusGeometry(0.95, 0.19, 10, 28, Math.PI), stone, 0, 2.6, 0, g);
+    for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; const v = mesh(new THREE.BoxGeometry(0.2, 0.12, 0.46), i % 2 ? trim : stone2, Math.cos(a) * 1.0, 2.6 + Math.sin(a) * 1.0, 0, g); v.rotation.z = a - Math.PI / 2; }
+    const gem = mesh(new THREE.OctahedronGeometry(0.14, 0), glowMat.clone(), 0, 3.66, 0.2, g);
+    // 門內：深色凹面＋拱形漩渦面
+    const sh = new THREE.Shape(); sh.moveTo(-0.78, 0.2); sh.lineTo(0.78, 0.2); sh.lineTo(0.78, 2.6); sh.absarc(0, 2.6, 0.78, 0, Math.PI, false); sh.lineTo(-0.78, 0.2);
+    const geo = new THREE.ShapeGeometry(sh, 24), pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) + 0.78) / 1.56; uv[i * 2 + 1] = (pos.getY(i) - 0.2) / 3.18; }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const baseTex = canvasTex(128, 256, (c, w, h) => { const gr = c.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, '#2a1060'); gr.addColorStop(.45, '#5a32c8'); gr.addColorStop(.75, '#9a78ff'); gr.addColorStop(1, '#1a0840'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 70; i++) { c.fillStyle = 'rgba(255,255,255,' + (Math.random() * .7) + ')'; c.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); } });
+    const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: baseTex })); face.position.z = 0.02; g.add(face);
+    const spiral = (cols, arms) => canvasTex(256, 256, (c, w) => { const gr = c.createRadialGradient(128, 128, 4, 128, 128, 128); gr.addColorStop(0, cols[0]); gr.addColorStop(.4, cols[1]); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, w);
+      c.strokeStyle = cols[2]; c.lineWidth = 4; for (let k = 0; k < arms; k++) { c.beginPath(); for (let a = 0; a < 9.5; a += .08) { const r = a * 13; c.lineTo(128 + Math.cos(a + k * Math.PI * 2 / arms) * r, 128 + Math.sin(a + k * Math.PI * 2 / arms) * r); } c.stroke(); } });
+    const sw1 = new THREE.Mesh(new THREE.CircleGeometry(0.76, 48), new THREE.MeshBasicMaterial({ map: spiral(['rgba(255,255,255,.95)', 'rgba(200,160,255,.55)', 'rgba(255,255,255,.4)'], 4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    sw1.position.set(0, 1.85, 0.04); g.add(sw1);
+    const sw2 = new THREE.Mesh(new THREE.CircleGeometry(0.7, 48), new THREE.MeshBasicMaterial({ map: spiral(['rgba(255,220,255,.6)', 'rgba(120,80,255,.4)', 'rgba(255,200,255,.3)'], 3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    sw2.position.set(0, 1.85, 0.05); g.add(sw2);
+    hubAnimatedObjects.push({ type: 'spinZ', mesh: sw1, speed: -1.1 }, { type: 'spinZ', mesh: sw2, speed: 0.7 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.035, 8, 48), glowMat.clone()); ring.position.set(0, 1.85, 0.06); g.add(ring);
+    // 回憶碎片：三張章節卡片繞著門飄
+    const cards = [];
+    [['I', '#ff8a3a', '列車'], ['II', '#5a8aff', '實驗室'], ['III', '#ff4a5a', '高空']].forEach(([n, col, t], i) => {
+      const tx = canvasTex(96, 128, (c, w, h) => { c.fillStyle = '#f2e6c8'; c.fillRect(0, 0, w, h); c.fillStyle = col; c.fillRect(6, 6, w - 12, h - 40); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(6, 6, w - 12, 18);
+        c.fillStyle = '#fff'; c.font = 'bold 40px serif'; c.textAlign = 'center'; c.fillText(n, w / 2, 70); c.fillStyle = '#3a2a1a'; c.font = 'bold 18px sans-serif'; c.fillText(t, w / 2, h - 12); });
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, opacity: 0.9 })); s.scale.set(0.24, 0.32, 1); g.add(s); cards.push({ s, ph: i * Math.PI * 2 / 3 });
+    });
+    // 兩側火盆
+    const flames = [];
+    for (const sx of [-1, 1]) {
+      const x = sx * 1.55;
+      mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.9, 8), M(0x2a2420, { metalness: 0.5 }), x, 0.45, 0.45, g);
+      mesh(new THREE.CylinderGeometry(0.2, 0.12, 0.14, 12), M(0x6a4a2a, { metalness: 0.6, roughness: 0.4 }), x, 0.95, 0.45, g);
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 10), new THREE.MeshBasicMaterial({ color: 0xb88aff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.set(x, 1.18, 0.45); g.add(f);
+      const fi = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); fi.position.set(x, 1.12, 0.45); g.add(fi);
+      const fl = new THREE.PointLight(0xa070ff, 0.6, 3, 2); fl.position.set(x, 1.4, 0.6); g.add(fl);
+      flames.push({ f, fi, fl, ph: Math.random() * 6 });
+    }
+    // 門楣牌匾
+    const plq = canvasTex(256, 64, (c, w, h) => { c.fillStyle = '#2a2030'; c.fillRect(0, 0, w, h); c.strokeStyle = '#c8a050'; c.lineWidth = 4; c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#ffd27a'; c.font = 'bold 34px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('回 憶 之 門', w / 2, h / 2 + 2); });
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.28), new THREE.MeshStandardMaterial({ map: plq, roughness: 0.7, emissive: 0x332211, emissiveIntensity: 0.4 })); pl.position.set(0, 3.95, 0.12); g.add(pl);
+    mesh(new THREE.BoxGeometry(1.2, 0.36, 0.08), M(0x5a4030), 0, 3.95, 0.06, g);
+    // 上升光點
+    const N = 36, pg = new THREE.BufferGeometry(), pp = new Float32Array(N * 3), seeds = [];
+    for (let i = 0; i < N; i++) { seeds.push({ x: (Math.random() - .5) * 1.4, y: Math.random() * 3, z: 0.1 + Math.random() * 0.5, v: 0.25 + Math.random() * 0.4 }); }
+    pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xd8b8ff, size: 0.05, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); g.add(pts);
+    const lt = new THREE.PointLight(0xa070ff, 1.2, 6, 2); lt.position.set(0, 1.8, 1.0); g.add(lt);
+    hubDoor = { swirl: sw1, ring, lt };                                 // 原本的動畫（旋轉＋呼吸光）沿用到新門上
+    hubDoor2 = { g, gem, cards, flames, pts, seeds, glowMat };
+  }
+
+  // ---------- 三、麻糬：互動優先度最低（不再搶走其他物件的 E） ----------
+  if (hubShiba && hubShiba.it) { const i = hubInteractables.indexOf(hubShiba.it); if (i >= 0) { hubInteractables.splice(i, 1); hubInteractables.push(hubShiba.it); } hubShiba.it.action = hubShibaToggle; }
+  try { if (hubShiba) hubShiba.stay = localStorage.getItem(HUB_SIT_KEY) === '1'; } catch (e) {}
+
+  // ---------- 四、右上角任務引導 ----------
+  hubQuestBuild();
+}
+
+function hubOpenTerminal() {
+  try { if (typeof sfx === 'function' && typeof AC !== 'undefined' && AC) sfx('pick'); } catch (e) {}
+  if (typeof setOpen === 'function') { try { SET.tab = 'sys'; } catch (e) {} setOpen(true); }
+}
+
+// ---------- 麻糬：坐下／跟上 ----------
+function hubShibaToggle() {
+  const D = hubShiba; if (!D) return;
+  hubShibaPet();
+  D.stay = !D.stay; if (D.stay) { D.sx = D.x; D.sz = D.z; D.sy = D.y; }
+  try { localStorage.setItem(HUB_SIT_KEY, D.stay ? '1' : '0'); } catch (e) {}
+  if (typeof hubToast === 'function') hubToast(D.stay ? '🐕 麻糬乖乖坐下，在這裡等你。' : '🐕 麻糬搖著尾巴跟上來了！');
+}
+function hubToast(msg) {
+  let el = document.getElementById('hub-toast4');
+  if (!el) { el = document.createElement('div'); el.id = 'hub-toast4'; el.style.cssText = 'position:fixed;left:50%;bottom:16%;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:rgba(40,24,12,.88);border:1px solid #c8904a;color:#ffe2b0;font-size:14px;z-index:60;pointer-events:none;transition:opacity .4s'; document.body.appendChild(el); }
+  el.textContent = msg; el.style.opacity = '1'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+}
+
+// 取代原本的麻糬更新（加上「坐下待命」、換樓層隱藏、跟隨距離拉開）
+let hubShibaLast4 = 0;
+hubPlus2Tick = function (now) {
+  requestAnimationFrame(hubPlus2Tick);
+  const dt = Math.min(0.05, Math.max(0, (now - (hubShibaLast4 || now)) / 1000)); hubShibaLast4 = now;
+  if (!hubVisible || !hubPlayer) return;
+  const T = now / 1000;
+  if (hubDoor) { hubDoor.swirl.rotation.z -= dt * 1.2; hubDoor.ring.material.emissiveIntensity = 1.1 + 0.4 * Math.sin(T * 3); hubDoor.lt.intensity = 1.0 + 0.35 * Math.sin(T * 3); }
+  const D = hubShiba; if (!D) return;
+  const P = hubPlayer.position;
+  if (D.stay && D.sy === undefined) { D.sx = D.x; D.sz = D.z; D.sy = D.y; }
+  if (!D.stay) {
+    if (D.lastPY === null || Math.abs(P.y - D.y) > 1.5) { D.x = P.x + 0.8; D.z = P.z + 0.6; D.y = P.y; }   // 換樓層：跟著出現
+  } else { D.x = D.sx; D.z = D.sz; D.y = D.sy; }
+  D.lastPY = P.y;
+  D.g.visible = Math.abs(P.y - D.y) < 2.2;                             // 不在同一層就不顯示
+  const dx = P.x - D.x, dz = P.z - D.z, dist = Math.hypot(dx, dz);
+  const pm = hubKeys && (hubKeys.KeyW || hubKeys.KeyA || hubKeys.KeyS || hubKeys.KeyD || hubKeys.ArrowUp || hubKeys.ArrowDown || hubKeys.ArrowLeft || hubKeys.ArrowRight);
+  D.idle = pm ? 0 : D.idle + dt;
+  const sleepy = D.stay ? (dist > 3 && D.idle > 8) || D.idle > 25 : (D.idle > 18 && dist < 2.5);
+  if (sleepy) D.sleep = Math.min(1, D.sleep + dt); else D.sleep = Math.max(0, D.sleep - dt * 3);
+  let moving = false;
+  if (!D.stay && dist > 1.5 && D.sleep < 0.5) { const sp = Math.min(4.2, 1.5 + dist * 1.6), step = Math.min(sp * dt, dist - 1.35); D.x += dx / dist * step; D.z += dz / dist * step; moving = true; }
+  if (D.stay ? dist < 4 : true) { const want = Math.atan2(dx, dz); let df = want - D.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; D.face += df * Math.min(1, dt * (D.stay ? 3 : 8)); }
+  if (!D.stay) D.y += (P.y - D.y) * Math.min(1, dt * 10);
+  D.walk += dt * (moving ? 14 : 0);
+  if (D.hop > 0) { D.hop += dt; if (D.hop > 0.45) D.hop = 0; }
+  const hopY = D.hop > 0 ? Math.sin(D.hop / 0.45 * Math.PI) * 0.35 : 0;
+  D.g.position.set(D.x, D.y + hopY, D.z); D.g.rotation.y = D.face;
+  const sit = D.stay && D.sleep < 0.5 ? 1 : 0; D.sitK = (D.sitK || 0) + (sit - (D.sitK || 0)) * Math.min(1, dt * 6);
+  D.legs.forEach((L, i) => { L.rotation.x = moving ? Math.sin(D.walk + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.7 : (i >= 2 ? -1.2 * D.sitK : 0.25 * D.sitK); L.visible = D.sleep < 0.6; });
+  D.body.position.y = (moving ? Math.abs(Math.sin(D.walk)) * 0.04 : Math.sin(T * 2) * 0.012) - D.sleep * 0.26 - D.sitK * 0.1;
+  D.body.position.z = -D.sitK * 0.06;
+  D.body.rotation.x = -D.sitK * 0.42;                                  // 坐姿：前高後低
+  D.body.rotation.z = D.sleep * 0.15;
+  D.happy = Math.max(0, D.happy - dt);
+  D.tail.rotation.z = Math.sin(T * (D.happy > 0 ? 26 : moving ? 14 : 6)) * (D.happy > 0 ? 0.6 : 0.3);
+  D.head.rotation.z = !moving && D.sleep < 0.1 ? Math.sin(T * 0.8) * 0.18 : 0; D.head.rotation.x = D.sleep * 0.4 + D.sitK * 0.3;
+  D.tongue.visible = D.happy > 0 || (moving && dist > 2);
+  const blink = (T % 4) > 3.85 || D.sleep > 0.5; D.eyes.forEach(e => e.scale.y = blink ? 0.15 : 1.15);
+  for (const h of D.hearts) { h.t += dt; const u = h.t / 1.1; if (u < 0 || u > 1) { h.s.material.opacity = 0; continue; } h.s.position.set(h.x || 0, 1.15 + u * 0.9, 0.2); h.s.material.opacity = 1 - u; }
+  D.it.x = D.x; D.it.z = D.z; D.it.y = D.y; D.it.radius = D.stay ? 0.95 : 0.85;
+  D.it.label = D.sleep > 0.5 ? '按 E 摸摸【麻糬】（睡著了，呼嚕呼嚕）・' + (D.stay ? '叫他跟上' : '叫他坐下') : D.stay ? '按 E 摸摸【麻糬】・叫他「跟上」' : '按 E 摸摸【麻糬】・叫他「坐下」（待在原地）';
+};
+
+// ---------- 終端機、回憶之門、任務引導的動畫 ----------
+function hubPlus4Tick(now) {
+  requestAnimationFrame(hubPlus4Tick);
+  if (!hubVisible || !hubPlayer) return;
+  const T = now / 1000;
+  if (hubTerm && hubTerm.g.parent && hubPlayer.position.y < -3) {
+    hubTerm.lt.intensity = 0.6 + 0.15 * Math.sin(T * 4);
+    hubTerm.leds.forEach((l, i) => { l.visible = Math.sin(T * (2 + i * 1.3) + i) > -0.3; });
+    if (!hubTerm.lastDraw || T - hubTerm.lastDraw > 0.12) { hubTerm.lastDraw = T; hubTermDraw(T); }
+  }
+  const G = hubDoor2;
+  if (G && hubPlayer.position.y < -3) {
+    G.gem.rotation.y = T * 1.4; G.gem.position.y = 3.66 + Math.sin(T * 2) * 0.03; G.gem.material.emissiveIntensity = 1.2 + 0.6 * Math.sin(T * 3);
+    G.cards.forEach(c => { const a = T * 0.5 + c.ph; c.s.position.set(Math.cos(a) * 0.62, 1.85 + Math.sin(a) * 0.62, 0.32 + Math.sin(a * 2) * 0.05); c.s.material.opacity = 0.65 + 0.3 * Math.sin(T * 1.5 + c.ph); });
+    G.flames.forEach(f => { const k = 1 + 0.18 * Math.sin(T * 13 + f.ph) + 0.1 * Math.sin(T * 7.3 + f.ph * 2); f.f.scale.set(1, k, 1); f.fi.scale.set(1, k * 0.9, 1); f.fl.intensity = 0.5 + 0.2 * k; });
+    const a = G.pts.geometry.attributes.position;
+    G.seeds.forEach((s, i) => { s.y += s.v / 60; if (s.y > 3.2) { s.y = 0.2; s.x = (Math.random() - .5) * 1.4; } a.setXYZ(i, s.x + Math.sin(T + i) * 0.05, s.y, s.z); }); a.needsUpdate = true;
+  }
+  if (T - hubQuest.t > 0.3) { hubQuest.t = T; hubQuestUpdate(); }
+}
+function hubTermDraw(T) {
+  const cv = hubTerm.scr.userData.cv, c = cv.getContext('2d'), w = cv.width, h = cv.height;
+  c.fillStyle = '#04120c'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#3cff8a'; c.font = 'bold 22px monospace'; c.fillText('> SYSTEM CONFIG', 14, 34);
+  c.font = '16px monospace'; c.fillStyle = '#9affc0';
+  const diff = (typeof META !== 'undefined' && typeof DIFF_INFO !== 'undefined' && DIFF_INFO[META.diff]) ? DIFF_INFO[META.diff].name : '—';
+  ['難度  : ' + diff, '音量  : ' + (typeof SET !== 'undefined' && SET.vol ? Math.round(SET.vol.master * 100) + '%' : '—'), '按 E 開啟設定'].forEach((s, i) => c.fillText(s, 18, 72 + i * 30));
+  if (Math.floor(T * 2) % 2) { c.fillStyle = '#3cff8a'; c.fillRect(18, 150, 12, 18); }
+  c.fillStyle = 'rgba(60,255,138,.07)'; for (let y = (T * 40) % 4; y < h; y += 4) c.fillRect(0, y, w, 1);
+  hubTerm.scr.needsUpdate = true;
+}
+
+// ---------- 右上角任務引導 ----------
+function hubQuestBuild() {
+  if (hubQuest.el) return;
+  const anchor = document.getElementById('hub-ui-ch2'), panel = anchor ? anchor.closest('.hub-panel') : null;
+  const el = document.createElement('div'); el.id = 'hub-quest';
+  el.style.cssText = 'margin-bottom:6px;padding:7px 9px;border:1px solid #e0a040;border-radius:8px;background:rgba(70,40,10,.55);text-align:left;cursor:pointer;pointer-events:auto;max-width:230px';
+  el.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;color:#ffd27a;font-weight:700;font-size:13px"><span>📍 目前目標</span><span id="hub-quest-tg" style="opacity:.75">－</span></div><div id="hub-quest-body" style="font-size:12.5px;color:#ffe8c8;line-height:1.45;margin-top:3px"></div>';
+  el.onclick = () => { hubQuest.min = !hubQuest.min; try { localStorage.setItem(HUB_QMIN_KEY, hubQuest.min ? '1' : '0'); } catch (e) {} hubQuestUpdate(true); };
+  try { hubQuest.min = localStorage.getItem(HUB_QMIN_KEY) === '1'; } catch (e) {}
+  if (panel && panel.parentNode) { const col = document.createElement('div'); col.style.cssText = 'display:flex;flex-direction:column;align-items:flex-end'; panel.parentNode.insertBefore(col, panel); col.appendChild(el); col.appendChild(panel); }
+  else { el.style.position = 'fixed'; el.style.right = '12px'; el.style.top = '12px'; el.style.zIndex = '30'; document.body.appendChild(el); }
+  hubQuest.el = el; hubQuestUpdate(true);
+}
+function hubQuestUpdate(force) {
+  const el = hubQuest.el; if (!el || !hubPlayer) return;
+  const S = (typeof HUB_SAVE !== 'undefined') ? HUB_SAVE : {}, y = hubPlayer.position.y, px = hubPlayer.position.x, pz = hubPlayer.position.z;
+  const touch = typeof TU !== 'undefined' && TU.on;
+  let goal, where = null;
+  if (!S.ch1Clear) { goal = '進入地下室的【第一章：列車】傳送門'; where = { x: -4.5, z: -4.25, n: '第一章傳送門' }; }
+  else if (!S.ch2Clear) { goal = '進入地下室的【第二章：實驗室】傳送門'; where = { x: -0.6, z: -4.25, n: '第二章傳送門' }; }
+  else if (!S.ch3Clear) { goal = '進入地下室的【第三章】傳送門'; where = { x: 3.3, z: -4.25, n: '第三章傳送門' }; }
+  else { goal = '全部通關！到地下室西牆的【回憶之門】重打 BOSS 或挑戰無盡模式'; where = { x: -7.9, z: -3.8, n: '回憶之門' }; }
+  let step;
+  if (y > 3.2) step = '① 走出臥室，從東側走廊的樓梯下到 1F';
+  else if (y > 0.35) step = '② 繼續往下走到 1F';
+  else if (y >= -0.35) step = '③ 走廊東側有通往地下室的樓梯門，往下走';
+  else if (y > -4.6) step = '④ 繼續往下，地下室就在前面';
+  else { const d = Math.hypot(px - where.x, pz - where.z); step = d < 2 ? '⑤ 到了！按 ' + (touch ? '畫面上的互動鍵' : 'E') + ' 進入' : '⑤ 往【' + where.n + '】走（約 ' + d.toFixed(0) + ' 公尺）'; }
+  const tip = '⚙ 設定：' + (touch ? '右上角 ❚❚' : 'ESC') + '，或地下室傳送門旁的「控制終端」';
+  const key = (hubQuest.min ? 'm' : '') + goal + step;
+  if (!force && key === hubQuest.key) return; hubQuest.key = key;
+  el.querySelector('#hub-quest-tg').textContent = hubQuest.min ? '＋' : '－';
+  el.querySelector('#hub-quest-body').innerHTML = hubQuest.min ? '<span style="opacity:.8">' + goal + '</span>' : '<b>' + goal + '</b><br>' + step + '<br><span style="opacity:.7;font-size:11.5px">' + tip + '</span>';
+}
+
+{
+  const _initHub3D4 = initHub3D;
+  initHub3D = function () { _initHub3D4(); try { hubPlus4Build(); requestAnimationFrame(hubPlus4Tick); } catch (e) { console.warn(e); } };
 }

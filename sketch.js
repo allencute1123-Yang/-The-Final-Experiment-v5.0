@@ -6057,11 +6057,11 @@ const FM_LIST = {
   haidei:    { src: 'music/cube_haidei.mp3',          name: '灰泥の紅雨', by: '',          desc: '第一章・魔方決戰', gain: .9 },
   lab:       { src: 'music/lab_war_epic.mp3',         name: 'audioatlant-total-war-epic-action-cinematic-trailer-main-513668', by: '', desc: '第二章・實驗室／列車戰鬥', gain: .85 },
   abyss:     { src: 'music/doctor_abyss.mp3',         name: '深淵の穹窿', by: 'K\'z Art Storage',desc: '第二章・博士登場', gain: .9 },
-  hyakki:    { src: 'music/doctor_final_hyakki.mp3',  name: '百鬼夜行', by: '',      desc: '第二章・博士最終階段', gain: .9 },
+  hyakki:    { src: 'music/doctor_final_hyakki.mp3',  name: '百鬼夜行', by: '',      desc: '無盡模式・第 50 波攻城巨像', gain: .9 },
   asylum:    { src: 'music/father_reveal_asylum.mp3', name: '亡命のゲノム', by: 'K\'z Art Storage',desc: '擊倒博士・看見父親', gain: .85 },
   raw:       { src: 'music/minions_raw.mp3',          name: 'Raw_Strength', by: '',  desc: '第三章・父親昏迷後天降實驗體', gain: .9 },
   sakura:    { src: 'music/father_sakura.mp3',        name: '涙桜', by: '',          desc: '第三章・父親一、二階段', gain: .9 },
-  emperor:   { src: 'music/sky_emperor.mp3',          name: 'ナポレオン～皇帝の野望～', by: 'Yoshinori Tanaka',desc: '第三章・炸藥引爆後的高空決戰', gain: .9 },
+  emperor:   { src: 'music/sky_emperor.mp3',          name: 'ナポレオン～皇帝の野望～', by: 'Yoshinori Tanaka',desc: '第三章・高空決戰／第二章・博士最終階段', gain: .9 },
   liberation:{ src: 'music/phoenix_liberation.mp3',   name: '鎖より解き放たれし者', by: '',          desc: '第三章・神鳥復活', gain: .9 },
   bedroom:   { src: 'music/bedroom_lotus.mp3',        name: '夢幻連花', by: '',      desc: '臥室', gain: .6 }
 };
@@ -6094,7 +6094,7 @@ function fileWant() {
     if (CUT.key === 'ch3a') return CUT.i >= 8 ? 'raw' : 'asylum';          // 父親昏迷 → 天花板巨響起換歌
     if (CUT.key === 'ch2wake') return 'lab';                                // 第二章開場過場
   }
-  if (FIN.on) return 'hyakki';
+  if (FIN.on) return 'emperor';                                        // 博士最終階段：暫用高空決戰曲
   if (Z3.on && Z3.mus != null) return FM_Z3[Z3.mus] || '';
   if (CH === 2 && RUN.on) {                                                 // 第二章：過場、探索、小戰鬥、答題全部沿用 War Epic
     if ((st === 'battle' || st === 'end' || st === 'lose') && B && B.kind === 'doc') return 'abyss';
@@ -7219,11 +7219,13 @@ setRender = function () {
   _setRenderM();
   if (SET.tab !== 'sys' || !SET.el) return;
   const body = SET.el.querySelector('.body'), div = document.createElement('div');
-  div.innerHTML = `<div class="row"><span>難度</span><span>` + Object.keys(DIFF_INFO).map(k => `<button class="btn ${META.diff === k ? 'gold' : ''}" data-df="${k}">${DIFF_INFO[k].name}</button>`).join(' ') + `</span></div>
+  const dfOk = st === 'hub' || st === 'title';                          // 難度只能在臥室（3D 據點）或封面更改
+  div.innerHTML = `<div class="row"><span>難度${dfOk ? '' : ' 🔒'}</span><span>` + Object.keys(DIFF_INFO).map(k => `<button class="btn ${META.diff === k ? 'gold' : ''}" data-df="${k}" ${dfOk ? '' : 'disabled style="opacity:.45;cursor:not-allowed"'}>${DIFF_INFO[k].name}</button>`).join(' ') + `</span></div>
+    ${dfOk ? '' : '<div class="note" style="color:#ffb35c">🔒 進入章節後不能更改難度。請回到臥室，按 ESC 或使用地下室傳送門旁的「控制終端」調整。</div>'}
     <div class="note">劇情：受到的傷害 ×0.5、BOSS 血量 ×0.6（評價最高 A）／普通：標準／困難：受到的傷害 ×1.35、BOSS 血量 ×1.3。新的難度從下一場戰鬥開始生效。</div>
     <div class="row"><span>存檔（${saveRead() ? '上次：' + saveInfo().when : '尚無存檔'}）</span><button class="btn" id="set-save">立即存檔</button></div>`;
   body.prepend(div);
-  div.querySelectorAll('[data-df]').forEach(b => b.onclick = () => { META.diff = b.dataset.df; saveGame(); setRender(); });
+  div.querySelectorAll('[data-df]').forEach(b => b.onclick = () => { if (!(st === 'hub' || st === 'title')) return; META.diff = b.dataset.df; saveGame(); setRender(); });
   const sv = div.querySelector('#set-save'); if (sv) sv.onclick = () => { saveGame(); setRender(); };
 };
 
@@ -7248,7 +7250,7 @@ mousePressed = function () { if (RES.on) { if (RES.t > 1.4) { RES.on = false; if
 const COVER_EYE = [1205 / 1825, 240 / 862];                            // 插畫裡紅眼的位置（比例）
 const _coverRenderFigure0 = coverRenderFigure;
 coverRenderFigure = function (t) {
-  if (!COVER.imgTry) { COVER.imgTry = 1; try { COVER.img = loadImage('cover.png', () => { COVER.imgOk = true; }, () => { COVER.imgOk = false; }); } catch (e) { COVER.imgOk = false; } }
+  if (!COVER.imgTry) { COVER.imgTry = 1; try { COVER.img = loadImage('cover.png?v=20261210a', () => { COVER.imgOk = true; }, () => { COVER.img = loadImage('cover.png', () => { COVER.imgOk = true; }, () => { COVER.imgOk = false; }); }); } catch (e) { COVER.imgOk = false; } }
   if (!COVER.imgOk) return _coverRenderFigure0(t);
   const img = COVER.img, s = min(width / COVER.W, height / COVER.H), dx = (width - COVER.W * s) / 2, dy = (height - COVER.H * s) / 2;
   const a = coverEase(constrain((t - .3) / 2.6, 0, 1)), z = 1 + .06 * (1 - coverEase(constrain(t / 6, 0, 1)));
