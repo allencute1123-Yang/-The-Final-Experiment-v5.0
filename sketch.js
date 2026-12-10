@@ -10483,7 +10483,9 @@ function touchBuild() {
     <div class="rot">📱↻<br>請把手機轉成橫向<br><span style="font-size:13px;opacity:.7">（橫向畫面才放得下遊戲與按鈕）</span></div>`;
   for (const b of TBTN) { const d = document.createElement('div'); d.className = 'tb'; d.dataset.id = b.id; d.textContent = b.t; el.appendChild(d); b.el = d; tBtnEvents(b); }
   const joy = el.querySelector('.joy'), base = el.querySelector('.base'), knob = el.querySelector('.knob');
-  const jStart = e => { e.preventDefault(); e.stopPropagation(); const tt = e.changedTouches[0]; TU.joy = { id: tt.identifier, x: tt.clientX, y: tt.clientY };
+  const jStart = e => { e.preventDefault(); e.stopPropagation(); const tt = e.changedTouches[0];
+    if (typeof tQuizUp === 'function' && tQuizUp() && typeof mbTapAt === 'function') { joy.style.display = 'none'; mbTapAt(tt.clientX, tt.clientY); return; }   // 題目剛跳出、搖桿區還沒收起：這一下直接當成點題目
+    TU.joy = { id: tt.identifier, x: tt.clientX, y: tt.clientY };
     base.style.display = knob.style.display = 'block'; base.style.left = knob.style.left = tt.clientX + 'px'; base.style.top = knob.style.top = tt.clientY + 'px'; };
   const jMove = e => { if (!TU.joy) return; for (const tt of e.changedTouches) if (tt.identifier === TU.joy.id) { e.preventDefault(); e.stopPropagation();
       let dx = tt.clientX - TU.joy.x, dy = tt.clientY - TU.joy.y; const r = 56 * META.touch.size, L = Math.hypot(dx, dy); if (L > r) { dx *= r / L; dy *= r / L; }
@@ -10749,3 +10751,47 @@ try {
   const chg = MV[0][0], u0 = chg.upd;
   chg.upd = function (M0, dt) { if (!MB.hold) return u0.call(this, M0, dt); const k0 = kd; kd = c => c === 32 || k0(c); try { return u0.call(this, M0, dt); } finally { kd = k0; } };
 } catch (e) {}
+
+// =====================================================================
+//  觸控「點一下就生效」：
+//  手機瀏覽器一次點擊會先送觸控事件、再補送一次模擬滑鼠事件，加上 p5 有時拿到的是上一次的座標，
+//  造成「第一下沒反應、要點第二下」或「一下被算兩次」。
+//  這裡改成：手指碰到遊戲畫面的瞬間，就用這次的座標呼叫一次點擊，並擋掉之後補送的重複事件。
+// =====================================================================
+const MBT = { t: -1e9, own: false };
+function mbCanvasEl() { try { return drawingContext && drawingContext.canvas; } catch (e) { return null; } }
+function mbTapAt(cx, cy) {
+  const cv = mbCanvasEl(); if (!cv) return;
+  const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const x = (cx - r.left) * (width / r.width), y = (cy - r.top) * (height / r.height);
+  try { window.pmouseX = window.mouseX; window.pmouseY = window.mouseY; window.mouseX = x; window.mouseY = y; window.mouseButton = 'left'; } catch (e) {}
+  MBT.t = performance.now(); MBT.own = true;
+  try { aud(); mousePressed(); } catch (e) { console.warn(e); }
+  MBT.own = false;
+}
+{
+  const _mpTap = mousePressed;
+  mousePressed = function () {
+    if (!MBT.own && performance.now() - MBT.t < 450) return false;      // 同一下點擊被瀏覽器／p5 補送的重複事件：忽略
+    return _mpTap.apply(this, arguments);
+  };
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  let mbBound = null;
+  const bind = () => {
+    const cv = mbCanvasEl(); if (!cv || cv === mbBound) return; mbBound = cv;
+    cv.addEventListener('touchstart', e => {
+      const tt = e.changedTouches[0]; if (!tt) return;
+      e.preventDefault();                                                 // 不再補送模擬滑鼠事件
+      try { window.mouseIsPressed = true; } catch (er) {}
+      mbTapAt(tt.clientX, tt.clientY);
+    }, { passive: false });
+    cv.addEventListener('touchmove', e => {                               // 拖曳（接金幣、蓄力）時持續更新座標
+      const tt = e.changedTouches[0], r = cv.getBoundingClientRect(); if (!tt || !r.width) return;
+      try { window.mouseX = (tt.clientX - r.left) * (width / r.width); window.mouseY = (tt.clientY - r.top) * (height / r.height); window.mouseIsPressed = true; } catch (er) {}
+    }, { passive: true });
+    const up = e => { if (!e.touches || e.touches.length === 0) { try { window.mouseIsPressed = false; } catch (er) {} } };
+    cv.addEventListener('touchend', up); cv.addEventListener('touchcancel', up);
+  };
+  setInterval(() => { try { bind(); } catch (e) {} }, 500);
+}
