@@ -3685,3 +3685,68 @@ function hubQuestUpdate(force) {
   const _initHub3D4 = initHub3D;
   initHub3D = function () { _initHub3D4(); try { hubPlus4Build(); requestAnimationFrame(hubPlus4Tick); } catch (e) { console.warn(e); } };
 }
+
+// =====================================================================
+// 擴充五：上下樓卡頓優化
+// 原因：樓層用「整組隱藏」切換，組裡的燈也一起消失 → 場景的燈光數量改變
+//       → three.js 必須把所有材質的著色器重新編譯一次（這就是那一下卡頓）。
+// 作法：
+//  ① 燈光池：原本的點光源全部改成「只提供參數」，畫面上固定只有 HUB_LIGHT_N 盞真正的燈，
+//     每幀把「目前看得到、離主角最近」的燈的位置／顏色／亮度複製過去。燈光數量永遠不變，不再重編譯；
+//     同時限制了每個像素要算的燈數，手機也比較順。
+//  ② 預先編譯：一進臥室就把三層樓的材質先編譯好、貼圖先上傳，第一次下樓也不會卡。
+// =====================================================================
+const HUB_LIGHT_N = 12;
+let hubLightPool = null;
+function hubLightPoolSetup() {
+  if (hubLightPool || !hubScene || typeof THREE === 'undefined') return;
+  const P = { src: [], slots: [], scanT: 0 };
+  for (let i = 0; i < HUB_LIGHT_N; i++) { const L = new THREE.PointLight(0xffffff, 0, 1, 2); L.castShadow = false; hubScene.add(L); P.slots.push(L); }
+  hubLightPool = P; hubLightPoolScan();
+}
+function hubLightPoolScan() {
+  const P = hubLightPool; if (!P) return;
+  for (const grp of [hubFloor2Group, hubFloor1Group, hubBasementGroup]) {
+    if (!grp || typeof grp.traverse !== 'function') continue;
+    grp.traverse(o => { if (o && o.isPointLight && !o.userData.pooled) { o.userData.pooled = true; o.visible = false; P.src.push(o); } });
+  }
+}
+const _hubV = new THREE.Vector3();
+function hubSrcVisible(L) { let p = L.parent; while (p && p !== hubScene) { if (!p.visible) return false; p = p.parent; } return true; }
+function hubLightPoolTick(T) {
+  const P = hubLightPool; if (!P || !hubPlayer) return;
+  if (T - P.scanT > 2) { P.scanT = T; hubLightPoolScan(); }
+  const px = hubPlayer.position.x, py = hubPlayer.position.y, pz = hubPlayer.position.z, cand = [];
+  for (const L of P.src) {
+    L.visible = false;                                                    // 原燈永遠不直接參與算圖
+    if (L.intensity <= 0.001 || !hubSrcVisible(L)) continue;
+    L.getWorldPosition(_hubV);
+    const same = Math.abs(_hubV.y - (py + 1.5)) < 3.2;
+    cand.push({ L, x: _hubV.x, y: _hubV.y, z: _hubV.z, s: Math.hypot(_hubV.x - px, _hubV.z - pz, (_hubV.y - py) * 0.6) + (same ? 0 : 25) });
+  }
+  cand.sort((a, b) => a.s - b.s);
+  for (let i = 0; i < P.slots.length; i++) {
+    const S = P.slots[i], c = cand[i];
+    if (!c) { S.intensity = 0; continue; }
+    S.position.set(c.x, c.y, c.z); S.color.copy(c.L.color); S.intensity = c.L.intensity; S.distance = c.L.distance; S.decay = c.L.decay;
+  }
+}
+function hubPrewarm() {
+  try {
+    if (!hubRenderer || !hubScene || !hubCamera) return;
+    const gs = [hubFloor2Group, hubFloor1Group, hubBasementGroup], vis = gs.map(g => g.visible);
+    gs.forEach(g => { g.visible = true; });
+    hubRenderer.compile(hubScene, hubCamera);                             // 先把所有材質的著色器編譯好
+    if (typeof hubRenderer.initTexture === 'function') {                  // 貼圖先上傳到顯示卡
+      const seen = new Set();
+      hubScene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap']) { const tx = m[k]; if (tx && !seen.has(tx)) { seen.add(tx); try { hubRenderer.initTexture(tx); } catch (e) {} } } });
+    }
+    gs.forEach((g, i) => { g.visible = vis[i]; });
+  } catch (e) { console.warn('prewarm', e); }
+}
+{
+  const _hubPlus4BuildP5 = hubPlus4Build;
+  hubPlus4Build = function () { _hubPlus4BuildP5(); try { hubLightPoolSetup(); hubPrewarm(); } catch (e) { console.warn(e); } };
+  const _hubPlus4TickP5 = hubPlus4Tick;
+  hubPlus4Tick = function (now) { _hubPlus4TickP5(now); try { if (hubVisible) hubLightPoolTick(now / 1000); } catch (e) {} };
+}
