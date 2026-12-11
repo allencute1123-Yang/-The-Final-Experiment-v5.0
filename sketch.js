@@ -7908,6 +7908,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
       SET.bind[a] = c; setSave(); SET.wait = null; setRender(); return;
     }
     if (SET.open || st === 'hub' || !PLAY_ST.includes(st)) return;
+    if (e.button === 0 && typeof ctrlUIClick === 'function' && ctrlUIClick(e)) return;   // 題目選項：左鍵照常點選
     const c = MOUSE_CODE(e.button); if (!mouseBound(c)) return;
     e.preventDefault(); e.stopPropagation();                            // 綁定的滑鼠鍵：當成鍵盤按鍵送進遊戲
     PK.add(c); aud();
@@ -10794,4 +10795,113 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     cv.addEventListener('touchend', up); cv.addEventListener('touchcancel', up);
   };
   setInterval(() => { try { bind(); } catch (e) {} }, 500);
+}
+
+
+// =====================================================================
+//  操作方式預設：第一次開始遊戲時三選一（之後可在 設定 → 操作 隨時更換）
+//   ① 街機（鍵盤）：A D 移動、W/空白 跳、J 普攻、K 火鳳凰、L 閃避、I 格擋
+//   ② 滑鼠＋鍵盤：A D 移動、空白 跳、左鍵 普攻、右鍵 火鳳凰、中鍵 格擋、Shift 閃避
+//   ③ 自訂：從目前的按鍵開始，直接打開「操作」分頁自己改
+//  ＊觸控裝置不跳這個視窗（觸控有自己的按鈕）
+// =====================================================================
+const CTRL_KEY = 'ztsy_ctrl';
+const CTRL_PRESET = {
+  arcade: { n: '🕹 街機（鍵盤）', bind: { left: 65, right: 68, up: 87, down: 83, jump: 32, atk: 74, skill: 75, dodge: 76, parry: 73 },
+    rows: [['A / D', '左右移動'], ['W / 空白', '跳躍（可二段）'], ['J', '普攻'], ['K', '火鳳凰'], ['L / Shift', '閃避'], ['I', '格擋（第一章通關後）']] },
+  mouse: { n: '🖱 滑鼠＋鍵盤', bind: { left: 65, right: 68, up: 87, down: 83, jump: 32, atk: 1001, skill: 1003, dodge: 16, parry: 1002 },
+    rows: [['A / D', '左右移動'], ['W / 空白', '跳躍（可二段）'], ['滑鼠左鍵', '普攻'], ['滑鼠右鍵', '火鳳凰'], ['Shift', '閃避'], ['滑鼠中鍵（滾輪按下）', '格擋（第一章通關後）']] },
+  custom: { n: '⚙ 自訂按鍵', rows: [['每個動作', '都能改成任何鍵盤按鍵'], ['也可以用', '滑鼠左／右／中鍵、側鍵'], ['之後', '設定 → 操作 隨時再改']] },
+};
+const CTRL = { pick: null, el: null };
+try { CTRL.pick = localStorage.getItem(CTRL_KEY); } catch (e) {}
+function ctrlApply(id) {
+  CTRL.pick = id; try { localStorage.setItem(CTRL_KEY, id); } catch (e) {}
+  const P = CTRL_PRESET[id]; if (P && P.bind) { Object.assign(SET.bind, P.bind); setSave(); }
+}
+function ctrlCurrent() {                                               // 目前的按鍵剛好等於哪個預設
+  for (const id of ['arcade', 'mouse']) { const b = CTRL_PRESET[id].bind; if (Object.keys(b).every(k => SET.bind[k] === b[k])) return id; }
+  return 'custom';
+}
+function ctrlTouchOnly() { try { return typeof TU !== 'undefined' && TU.on || (matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches); } catch (e) { return false; } }
+function ctrlOpen(first) {
+  if (typeof document === 'undefined' || !document.createElement || CTRL.el) return;
+  const d = document.createElement('div'); CTRL.el = d;
+  d.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(6,4,10,.78);font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const cur = first ? null : ctrlCurrent();
+  const card = id => { const P = CTRL_PRESET[id];
+    return `<button data-c="${id}" style="flex:1;min-width:190px;text-align:left;display:flex;flex-direction:column;justify-content:flex-start;cursor:pointer;background:${cur === id ? '#5a3a12' : '#2e1d0e'};border:2px solid ${cur === id ? '#ffca57' : '#a66c32'};border-radius:12px;padding:14px 14px 12px;color:#ffeed6;font-family:inherit">
+      <div style="font-size:18px;font-weight:900;color:#ffca57;margin-bottom:8px">${P.n}${cur === id ? '　✔' : ''}</div>
+      ${P.rows.map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.75"><span style="color:#fff;font-weight:700">${k}</span><span style="color:#e8d0b0">${v}</span></div>`).join('')}
+    </button>`; };
+  d.innerHTML = `<div style="width:min(760px,94vw);background:#24160c;border:2px solid #cf8e44;border-radius:14px;padding:20px 22px;color:#ffeed6;box-shadow:0 0 30px rgba(255,150,40,.3)">
+    <div style="font-size:21px;font-weight:900;color:#ffca57">🎮 選擇操作方式</div>
+    <div style="font-size:13px;color:#e8d0b0;margin:4px 0 14px">選一個你順手的；之後可以在「設定（Esc）→ 操作」隨時更換。</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">${card('arcade')}${card('mouse')}${card('custom')}</div>
+    ${first ? '' : '<div style="text-align:right;margin-top:12px"><button data-x="1" style="font-size:13px;padding:7px 16px;border-radius:8px;border:1.5px solid #a66c32;background:#472916;color:#ffeed6;cursor:pointer">取消</button></div>'}
+  </div>`;
+  document.body.appendChild(d);
+  ['pointerdown', 'touchstart', 'mousedown', 'contextmenu'].forEach(ev => d.addEventListener(ev, e => e.stopPropagation()));
+  d.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    const id = b.dataset.c; try { aud(); sfx('pick'); } catch (e) {}
+    if (id === 'custom') { CTRL.pick = 'custom'; try { localStorage.setItem(CTRL_KEY, 'custom'); } catch (e) {} ctrlClose(); SET.tab = 'ctrl'; setOpen(true); return; }
+    ctrlApply(id); ctrlClose(); if (SET.open) setRender();
+  });
+  const x = d.querySelector('[data-x]'); if (x) x.onclick = () => ctrlClose();
+}
+function ctrlClose() { if (CTRL.el) { CTRL.el.remove(); CTRL.el = null; } }
+// 第一次進到封面選單（音效解鎖之後）就跳出來
+if (typeof window !== 'undefined' && window.setInterval) setInterval(() => {
+  try { if (!CTRL.pick && !CTRL.el && st === 'title' && TS !== 'gate' && !SET.open && !ctrlTouchOnly()) ctrlOpen(true); } catch (e) {}
+}, 400);
+// Esc 關掉選擇視窗（不是第一次時）
+{
+  const _kpCtrl = keyPressed;
+  keyPressed = function () { if (CTRL.el) { if (keyCode === 27 && CTRL.pick) ctrlClose(); return false; } return _kpCtrl(); };
+}
+
+// ---------- 設定 → 操作：上方加「一鍵套用預設」 ----------
+{
+  const _setRenderC = setRender;
+  setRender = function () {
+    _setRenderC();
+    if (!SET.el || SET.tab !== 'ctrl') return;
+    const body = SET.el.querySelector('.body'); if (!body || body.querySelector('#ctrl-pre')) return;
+    const cur = ctrlCurrent(), div = document.createElement('div'); div.id = 'ctrl-pre';
+    div.innerHTML = `<div class="row"><span>操作預設</span><span>${['arcade', 'mouse'].map(id => `<button class="btn ${cur === id ? 'gold' : ''}" data-cp="${id}">${CTRL_PRESET[id].n}</button>`).join(' ')} <button class="btn ${cur === 'custom' ? 'gold' : ''}" data-cp="custom" title="目前是自訂按鍵">⚙ 自訂</button></span></div>`;
+    body.insertBefore(div, body.firstChild);
+    div.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const id = b.dataset.cp; if (id !== 'custom') ctrlApply(id); else { CTRL.pick = 'custom'; try { localStorage.setItem(CTRL_KEY, 'custom'); } catch (e) {} } setRender(); });
+  };
+}
+
+// ---------- 戰鬥下方的操作提示：照目前的按鍵顯示 ----------
+function ctrlKN(a) { const c = SET.bind[a]; return c == null ? '?' : keyName(c).replace('滑鼠', ''); }
+function ctrlHint(z3) {
+  const sk = (typeof IFW !== 'undefined' && IFW.on && typeof ifSkName === 'function') ? ifSkName() : '火鳳凰';
+  const dodge = SET.bind.dodge === 16 ? 'Shift' : ctrlKN('dodge') + '/Shift';
+  const parry = (typeof canParry === 'function' && canParry()) ? `  ${ctrlKN('parry')} 格擋` : '';
+  if (z3) return `${ctrlKN('up')}${ctrlKN('left')}${ctrlKN('down')}${ctrlKN('right')} 移動（含前後）　${ctrlKN('jump')} 跳（可二段）　${ctrlKN('atk')} 普攻　${ctrlKN('skill')} ${sk}　${dodge} 閃避${parry}`;
+  return `${ctrlKN('left')}/${ctrlKN('right')} 移動  ${ctrlKN('up')}/${ctrlKN('jump')} 跳(可二段)  ${ctrlKN('atk')} 普攻  ${ctrlKN('skill')} ${sk}(${(typeof P !== "undefined" && P && P.cc) || 40})  ${dodge} 閃避${parry}  F 全螢幕  M 音樂`;
+}
+{
+  const _txCtrl = tx;
+  tx = function (s, ...a) {
+    if (typeof s === 'string' && s.length > 20) {
+      if (s.startsWith('A/D 移動  W/空白 跳(可二段)')) s = ctrlHint(false);
+      else if (s.startsWith('WASD 移動（含前後）')) s = ctrlHint(true);
+    }
+    return _txCtrl(s, ...a);
+  };
+}
+
+// ---------- 滑鼠模式：無線電題目的選項仍然可以用左鍵點 ----------
+function ctrlUIClick(e) {
+  try {
+    if (typeof tQuizUp === 'function' && tQuizUp()) return true;
+    if (typeof IFW !== 'undefined' && IFW.on && IFW.radio && !IFW.radio.done) {
+      const cv = drawingContext.canvas, r = cv.getBoundingClientRect(), ux = (e.clientX - r.left) / r.width * 768, uy = (e.clientY - r.top) / r.height * 432;
+      return ifOptRects(4, 148, 120, 112, 26, 4, 8).some(([x, y, w, h]) => ux >= x && ux <= x + w && uy >= y && uy <= y + h);
+    }
+  } catch (err) {}
+  return false;
 }
