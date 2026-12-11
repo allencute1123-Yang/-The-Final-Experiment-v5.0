@@ -7710,7 +7710,7 @@ setRender = function () {
   const body = SET.el.querySelector('.body'), div = document.createElement('div');
   div.innerHTML = `<div class="row"><span>畫面震動強度</span><input type="range" min="0" max="100" value="${Math.round((META.fx.shake == null ? 1 : META.fx.shake) * 100)}" id="set-shk"><span style="width:38px;text-align:right" id="set-shkv">${Math.round((META.fx.shake == null ? 1 : META.fx.shake) * 100)}</span></div>
     <div class="row"><span>減少閃爍（閃白、閃光、畫面撕裂變淡）</span><button class="btn ${META.fx.flash ? 'gold' : ''}" id="set-flash">${META.fx.flash ? '已開啟' : '關閉中'}</button></div>`;
-  const first = body.querySelector('.row'); body.insertBefore(div, first ? first.nextSibling : null);
+  const first = Array.from(body.children).find(c => c.classList && c.classList.contains('row')); body.insertBefore(div, first ? first.nextSibling : null);   // 只找 body 直接底下的列，避免插到別人包好的區塊裡
   const r = div.querySelector('#set-shk'); r.oninput = () => { META.fx.shake = r.value / 100; div.querySelector('#set-shkv').textContent = r.value; saveGame(); };
   div.querySelector('#set-flash').onclick = () => { META.fx.flash = !META.fx.flash; saveGame(); setRender(); };
 };
@@ -7937,7 +7937,7 @@ setRender = function () {
   if (SET.tab !== 'sys') return;
   const body = SET.el.querySelector('.body'), div = document.createElement('div'), v = Math.round(hubSens() * 100);
   div.innerHTML = `<div class="row"><span>臥室第一人稱鏡頭靈敏度</span><input type="range" min="20" max="300" step="5" value="${v}" id="set-sens"><span style="width:44px;text-align:right" id="set-sensv">${v}%</span></div>`;
-  const rows = body.querySelectorAll('.row'), ref = rows[3] || null; body.insertBefore(div, ref ? ref.nextSibling : null);
+  const rows = Array.from(body.children).filter(c => c.classList && c.classList.contains('row')), ref = rows[3] || null; body.insertBefore(div, ref ? ref.nextSibling : null);
   const r = div.querySelector('#set-sens'); r.oninput = () => { META.fx.sens = r.value / 100; div.querySelector('#set-sensv').textContent = r.value + '%'; saveGame(); };
 };
 
