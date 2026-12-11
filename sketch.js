@@ -9691,8 +9691,8 @@ function olPanel(x, y, w, h, meName, meScore) {
   if (!OL.board.length) { tx('還沒有人上榜，搶第一名吧！', x + w / 2, y + h / 2, 12, '#c8b8a8'); return; }
   OL.board.forEach((b, i) => { const yy = y + 38 + i * 19, me = b.name === meName && b.score === meScore;
     if (me) { fill(20, 60, 90, 220); rect(x + 6, yy - 9, w - 12, 18, 3); }
-    tx((i + 1) + '. ' + b.name, x + 14, yy, 12, me ? '#9fe8ff' : i < 3 ? '#ffd24a' : '#e8e0d0', LEFT);
-    tx(Number(b.score).toLocaleString() + '・' + b.wave + '波・' + b.acc + '%', x + w - 12, yy, 11, me ? '#9fe8ff' : '#b8b0a0', RIGHT); });
+    tx((i + 1) + '. ' + b.name + (String(b.cls || '').includes('📚') ? ' 📚' : ''), x + 14, yy, 12, me ? '#9fe8ff' : i < 3 ? '#ffd24a' : '#e8e0d0', LEFT);
+    tx(Number(b.score).toLocaleString() + '・' + b.wave + '波・' + (String(b.cls || '').includes('📚') || b.acc > 0 ? b.acc + '%' : '—'), x + w - 12, yy, 11, me ? '#9fe8ff' : '#b8b0a0', RIGHT); });
   tx((OL.loading ? '更新中…' : '每 15 秒自動更新') + '・共 ' + OL.total + ' 人', x + w / 2, y + h - 10, 9, '#8a7c6c');
 }
 // 結算畫面：本機／線上切換
@@ -10904,4 +10904,215 @@ function ctrlUIClick(e) {
     }
   } catch (err) {}
   return false;
+}
+
+
+// =====================================================================
+//  學習模式：開／少量／關
+//   開  ：維持原本的答題
+//   少量：一半題目，一半換成替代玩法
+//   關  ：題目全部換成替代玩法（不需要知識、但一樣有挑戰，獎勵相同）
+//  替代玩法：
+//   ・劇情答題站 → 直接進小遊戲（獎勵本來就看小遊戲表現）
+//   ・無盡補給站 → 「補給空投」：指針停在金色區＝自選強化，失手＝隨機一張；連續命中＝稀有機率提升
+//   ・無盡無線電 → 「戰場指令」：限時任務，完成＝砲擊支援，失敗＝敵軍增援
+//  排行榜：學習模式「開」打出的成績，職業欄會帶 📚
+// =====================================================================
+const LEARN_KEY = 'ztsy_learn';
+const LEARN = { mode: null, el: null };
+try { LEARN.mode = localStorage.getItem(LEARN_KEY); } catch (e) {}
+const LEARN_N = { on: '📚 開（答題）', some: '📖 少量', off: '⚔ 關（純動作）' };
+function learnMode() { return LEARN.mode || 'on'; }
+function learnSet(m) { LEARN.mode = m; try { localStorage.setItem(LEARN_KEY, m); } catch (e) {} }
+function learnSkip() { const m = learnMode(); return m === 'off' || (m === 'some' && Math.random() < .5); }
+
+// ---------- 第一次開遊戲時選擇（接在「操作方式」後面；觸控裝置也會問） ----------
+function learnOpen(first) {
+  if (typeof document === 'undefined' || !document.createElement || LEARN.el) return;
+  const d = document.createElement('div'); LEARN.el = d;
+  d.style.cssText = 'position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(6,4,10,.78);font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const cur = first ? null : learnMode();
+  const opt = (id, desc) => `<button data-l="${id}" style="flex:1;min-width:180px;text-align:left;cursor:pointer;display:flex;flex-direction:column;background:${cur === id ? '#5a3a12' : '#2e1d0e'};border:2px solid ${cur === id ? '#ffca57' : '#a66c32'};border-radius:12px;padding:14px;color:#ffeed6;font-family:inherit">
+      <div style="font-size:18px;font-weight:900;color:#ffca57;margin-bottom:6px">${LEARN_N[id]}${cur === id ? '　✔' : ''}</div><div style="font-size:13px;line-height:1.6;color:#e8d0b0">${desc}</div></button>`;
+  d.innerHTML = `<div style="width:min(760px,94vw);background:#24160c;border:2px solid #cf8e44;border-radius:14px;padding:20px 22px;color:#ffeed6;box-shadow:0 0 30px rgba(255,150,40,.3)">
+    <div style="font-size:21px;font-weight:900;color:#ffca57">📚 學習模式</div>
+    <div style="font-size:13px;color:#e8d0b0;margin:4px 0 14px">戰鬥中要不要穿插國文、英文、數學、自然、社會的題目？之後可以在「設定 → 系統」或地下室的控制終端更換。</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      ${opt('on', '答對題目換取強化、砲擊支援；答錯會留下錯題回顧。<br>適合邊玩邊複習。')}
+      ${opt('some', '題目減少一半，另一半換成「補給空投」「戰場指令」等挑戰。')}
+      ${opt('off', '不出題目，全部換成動作挑戰，獎勵一樣。<br>適合想專心戰鬥的玩家。')}
+    </div>
+    ${first ? '' : '<div style="text-align:right;margin-top:12px"><button data-x="1" style="font-size:13px;padding:7px 16px;border-radius:8px;border:1.5px solid #a66c32;background:#472916;color:#ffeed6;cursor:pointer">取消</button></div>'}
+  </div>`;
+  document.body.appendChild(d);
+  ['pointerdown', 'touchstart', 'mousedown', 'contextmenu'].forEach(ev => d.addEventListener(ev, e => e.stopPropagation()));
+  d.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { learnSet(b.dataset.l); try { aud(); sfx('pick'); } catch (e) {} learnClose(); if (SET.open) setRender(); });
+  const x = d.querySelector('[data-x]'); if (x) x.onclick = () => learnClose();
+}
+function learnClose() { if (LEARN.el) { LEARN.el.remove(); LEARN.el = null; } }
+if (typeof window !== 'undefined' && window.setInterval) setInterval(() => {
+  try { if (!LEARN.mode && !LEARN.el && st === 'title' && TS !== 'gate' && !SET.open && !(typeof CTRL !== 'undefined' && CTRL.el) && (typeof CTRL === 'undefined' || CTRL.pick || ctrlTouchOnly())) learnOpen(true); } catch (e) {}
+}, 400);
+{
+  const _kpLearn = keyPressed;
+  keyPressed = function () { if (LEARN.el) { if (keyCode === 27 && LEARN.mode) learnClose(); return false; } return _kpLearn(); };
+}
+// 設定 → 系統：學習模式
+{
+  const _setRenderL = setRender;
+  setRender = function () {
+    _setRenderL();
+    if (!SET.el || SET.tab !== 'sys') return;
+    const body = SET.el.querySelector('.body'); if (!body || body.querySelector('#learn-row')) return;
+    const cur = learnMode(), div = document.createElement('div'); div.id = 'learn-row';
+    div.innerHTML = `<div class="row"><span>學習模式</span><span>${['on', 'some', 'off'].map(id => `<button class="btn ${cur === id ? 'gold' : ''}" data-lm="${id}">${LEARN_N[id]}</button>`).join(' ')}</span></div>`;
+    body.insertBefore(div, body.firstChild);
+    div.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { learnSet(b.dataset.lm); setRender(); });
+  };
+}
+
+// ---------- 一、劇情答題站 ----------
+{
+  const _startQuizL = startQuiz;
+  startQuiz = function (i) {
+    if (learnSkip()) { qOk = true; startMini(i); return; }                 // 跳過題目，直接進小遊戲
+    return _startQuizL(i);
+  };
+}
+
+// ---------- 二、無盡補給站 → 補給空投 ----------
+{
+  const _ifSupplyL = ifSupply;
+  ifSupply = function () {
+    const r = _ifSupplyL();
+    if (learnSkip()) { IFW.q = null; IFW.box = { t: 0, x: 0, sp: 1.15 + Math.min(.9, IFW.wave * .012), done: false, hit: false, dt: 0, zw: Math.max(.09, .2 - IFW.wave * .0015) }; IFW.box.zc = .25 + Math.random() * .5; }
+    else IFW.box = null;
+    return r;
+  };
+}
+function ifBoxStop() {
+  const B = IFW.box; if (!B || B.done) return;
+  B.done = true; B.hit = Math.abs(B.x - B.zc) <= B.zw / 2;
+  IFW.bn = (IFW.bn || 0) + 1; if (B.hit) { IFW.bok = (IFW.bok || 0) + 1; IFW.streak++; sfx('pick'); } else { IFW.streak = 0; sfx('hit'); }
+}
+function ifBoxTick(dt) {
+  const B = IFW.box; if (!B) return;
+  if (IFW.ph !== 'supply') { IFW.box = null; return; }
+  IFW.after = 0;                                                         // 空投進行中：先不要開下一波
+  B.t += dt;
+  if (!B.done) { if (B.t > .45) { B.x += B.sp * dt * (B.dir || 1); if (B.x > 1) { B.x = 1; B.dir = -1; } if (B.x < 0) { B.x = 0; B.dir = 1; } } if (B.t > 7) ifBoxStop(); return; }
+  B.dt += dt;
+  if (B.dt > (B.hit ? .7 : 1.4)) { IFW.box = null; if (B.hit) IFW.cards = ifCards(Math.min(.7, .1 + IFW.streak * .12)); else { ifApply(ifCards(0)[0]); IFW.after = 0; } }
+}
+function ifBoxDraw() {
+  const B = IFW.box; if (!B) return; const c = drawingContext, k = Math.min(1, B.t / .3);
+  c.globalAlpha = .55 * k; fill(0); rect(0, 0, 768, 432); c.globalAlpha = k;
+  fill(28, 24, 16, 240); rect(164, 92, 440, 230, 10); fill('#c9a030'); rect(164, 92, 440, 4, 10);
+  tx('補給站・第 ' + IFW.wave + ' 波守住了', 384, 118, 15, '#e8d8a0');
+  tx('📦 補給空投：指針停在金色區，就能自選強化' + (IFW.streak >= 2 ? '（連續命中 ' + IFW.streak + '：稀有機率提升）' : ''), 384, 140, 11, '#b8a878');
+  const x0 = 204, w = 360, y0 = 196;
+  fill('#3a3424'); rect(x0, y0, w, 26, 6);
+  fill('#c9a030'); rect(x0 + (B.zc - B.zw / 2) * w, y0, B.zw * w, 26, 4);
+  fill('#ffe9a0'); rect(x0 + (B.zc - B.zw * .15) * w, y0, B.zw * .3 * w, 26, 2);
+  const px = x0 + B.x * w; fill('#ffffff'); rect(px - 2, y0 - 10, 4, 46, 2); fill(B.done ? (B.hit ? '#7affb0' : '#ff8a8a') : '#ffffff'); triangle(px - 7, y0 - 14, px + 7, y0 - 14, px, y0 - 4);
+  if (B.done) tx(B.hit ? '接到了！選一項強化' : '沒接好……隨機獲得一項強化', 384, 262, 15, B.hit ? '#7affb0' : '#ff9a9a');
+  else tx((typeof TU !== 'undefined' && TU.on) ? '點一下畫面停下指針' : '按 空白鍵／J／Enter 或點滑鼠停下指針', 384, 262, 12, '#a89868');
+  c.globalAlpha = 1;
+}
+
+// ---------- 三、無盡無線電 → 戰場指令 ----------
+const IF_ORD = [
+  { id: 'kill', ok: () => true, mk: () => { const n = Math.max(2, Math.min(4 + Math.floor(IFW.wave / 12), 7, En.filter(e => e.st <= 0 && e.hp > 0).length + 2)); return { need: n, T: 10, txt: '10 秒內擊殺 ' + n + ' 隻敵人', k0: IFW.kills }; }, prog: o => IFW.kills - o.k0 },
+  { id: 'nohit', ok: () => true, mk: () => ({ need: 1, T: 6, txt: '6 秒內不要受傷', surv: true }), prog: o => o.hurt ? -1 : 0 },
+  { id: 'hits', ok: () => true, mk: () => ({ need: 14, T: 8, txt: '8 秒內命中敵人 14 次', n: 0 }), prog: o => o.n },
+  { id: 'parry', ok: () => typeof canParry === 'function' && canParry() && En.some(e => e.st <= 0 && e.hp > 0), mk: () => ({ need: 1, T: 10, txt: '10 秒內完美格擋 1 次', n: 0 }), prog: o => o.n },
+  { id: 'elite', ok: () => En.some(e => e.elite && e.st <= 0 && e.hp > 0), mk: () => ({ need: 1, T: 12, txt: '12 秒內擊殺菁英怪', tg: En.filter(e => e.elite && e.st <= 0 && e.hp > 0) }), prog: o => o.tg.some(e => e.hp <= 0 || !En.includes(e)) ? 1 : 0 },
+];
+function ifOrderMake() {
+  const pool = IF_ORD.filter(d => d.ok()); const d = pool[Math.floor(Math.random() * pool.length)];
+  return Object.assign({ id: d.id, d, t: 0, done: false, win: false, dt: 0, hp0: P.hp }, d.mk());
+}
+function ifOrderEnd(win) {
+  const O = IFW.order; if (!O || O.done) return; O.done = true; O.win = win; IFW.on2 = (IFW.on2 || 0) + 1;
+  IFW.cn = (IFW.cn || 0) + 1;
+  if (win) { IFW.cok = (IFW.cok || 0) + 1; IFW.streak++; const xs = En.filter(e => e.st <= 0).map(e => e.x).slice(0, 6); while (xs.length < 4) xs.push(30 + Math.random() * 230); IFW.arty = { t: 0, n: 0, shots: xs }; pops.push({ x: P.x, y: P.y - 34, t: 0, s: '任務完成！砲擊支援！', c: '#ffb02e' }); sfx('pick'); }
+  else { IFW.streak = 0; for (let k = 0; k < 3; k++) { const e = mkEn(['zs', 'zd', 'zg'][k], .3 + k * .3); e.x = k % 2 ? 272 : 16; e.hp = e.mhp = Math.round(e.mhp * (1 + .09 * (IFW.wave - 1))); if (typeof ifHpFloor === 'function') ifHpFloor(e, IFW.wave); En.push(e); } pops.push({ x: P.x, y: P.y - 34, t: 0, s: '任務失敗……敵軍增援！', c: '#ff8a8a' }); sfx('hit'); }
+}
+function ifOrderTick(dt) {
+  const O = IFW.order; if (!O) return;
+  if (!['fight', 'boss', 'church'].includes(IFW.ph)) { IFW.order = null; return; }
+  if (O.done) { O.dt += dt; if (O.dt > 1.4) IFW.order = null; return; }
+  O.t += dt;
+  if (P.hp < O.hp0 - .5) O.hurt = true; O.hp0 = P.hp;
+  const p = O.d.prog(O);
+  if (O.surv) { if (p < 0) ifOrderEnd(false); else if (O.t >= O.T) ifOrderEnd(true); return; }
+  if (p >= O.need) ifOrderEnd(true); else if (O.t >= O.T) ifOrderEnd(false);
+}
+function ifOrderDraw() {
+  const O = IFW.order; if (!O) return; const c = drawingContext;
+  const x = 214, y = 50, w = 340, h = 50;
+  c.globalAlpha = .92; fill(18, 22, 16); rect(x, y, w, h, 8); c.globalAlpha = 1;
+  fill(O.done ? (O.win ? '#7affb0' : '#ff8a8a') : '#ffb02e'); rect(x, y, w, 3, 8);
+  tx('📻 指揮部指令', x + 12, y + 15, 11, '#ffd27a', LEFT);
+  const p = O.d.prog(O), prog = O.surv ? (O.hurt ? '失敗' : Math.max(0, O.T - O.t).toFixed(1) + ' 秒') : Math.min(O.need, Math.max(0, p)) + ' / ' + O.need;
+  tx(O.done ? (O.win ? '任務完成！' : '任務失敗') : prog, x + w - 12, y + 15, 11, O.done ? (O.win ? '#7affb0' : '#ff8a8a') : '#ffffff', RIGHT);
+  tx(O.txt, x + w / 2, y + 32, 14, '#ffffff');
+  if (!O.done) { fill('#3a3424'); rect(x + 12, y + h - 7, w - 24, 3, 2); fill('#ffb02e'); rect(x + 12, y + h - 7, (w - 24) * Math.max(0, 1 - O.t / O.T), 3, 2); }
+}
+{
+  const _ifRadioTickL = ifRadioTick;
+  ifRadioTick = function (dt) {
+    if (IFW.order) { ifOrderTick(dt); return; }                           // 指令進行中：不同時出題
+    const had = IFW.radio;
+    const r = _ifRadioTickL(dt);
+    if (!had && IFW.radio && !IFW.radio.done && learnSkip()) {           // 這次改成戰場指令
+      IFW.radio = null; IFW.order = ifOrderMake(); sfx('tele');
+      if (typeof GSLOW !== 'undefined') { GSLOW.t = 0; GSLOW.k = 1; }    // 指令不需要慢動作
+    }
+    return r;
+  };
+  const _ifOnHitL = typeof ifOnHit === 'function' ? ifOnHit : null;
+  if (_ifOnHitL) ifOnHit = function (e, d) { const O = IFW.order; if (O && !O.done && O.id === 'hits') O.n++; return _ifOnHitL(e, d); };
+  const _parrySuccessL = parrySuccess;
+  parrySuccess = function (src) { const O = IFW.order; if (IFW.on && O && !O.done && O.id === 'parry') O.n++; return _parrySuccessL(src); };
+  const _ifUIL = ifUI;
+  ifUI = function (dt) {
+    if (IFW.on) ifBoxTick(dt);
+    const r = _ifUIL(dt);
+    if (IFW.on && IFW.ph === 'supply' && st === 'nb') ifBoxDraw();
+    if (IFW.on && st === 'nb') ifOrderDraw();
+    return r;
+  };
+  const _ifKeyL = ifKey;
+  ifKey = function (code) {
+    if (IFW.box && !IFW.box.done && IFW.ph === 'supply') { if ([32, 13, 74, 49, 50, 51, 52, 97, 98, 99, 100].includes(code) || code === SET.bind.atk) { ifBoxStop(); return true; } return ![27, 70, 77].includes(code); }
+    if (IFW.box && IFW.box.done) return ![27, 70, 77].includes(code);
+    return _ifKeyL(code);
+  };
+  const _ifStartL = ifStart;
+  ifStart = function (...a) { IFW.box = null; IFW.order = null; IFW.bn = IFW.bok = IFW.cn = IFW.cok = 0; return _ifStartL(...a); };
+  const _mpLearn = mousePressed;
+  mousePressed = function () {
+    if (IFW.on && IFW.box && IFW.ph === 'supply' && st === 'nb') { if (!IFW.box.done) ifBoxStop(); return false; }
+    return _mpLearn();
+  };
+}
+// 左上角資訊：沒出過題時改顯示指令完成數
+{
+  const _txLearn = tx;
+  tx = function (s, ...a) {
+    if (typeof s === 'string' && IFW.on && IFW.qn === 0 && (IFW.cn || IFW.bn) && s.startsWith('第 ') && s.includes('　答對 0/0')) s = s.replace('　答對 0/0', '　挑戰 ' + ((IFW.cok || 0) + (IFW.bok || 0)) + '/' + ((IFW.cn || 0) + (IFW.bn || 0)));
+    return _txLearn(s, ...a);
+  };
+}
+// 排行榜：學習模式開著打的成績，職業欄帶 📚
+{
+  if (typeof olEntry === 'function') {
+    const _olEntryL = olEntry;
+    olEntry = function (res) {
+      const e = _olEntryL(res);
+      if (learnMode() === 'on' && e && typeof e.cls === 'string' && !e.cls.includes('📚')) { e.cls = (e.cls + '📚').slice(0, 8); e.sig = olHash([e.name, e.room, e.score, e.wave, e.acc, e.ct, e.cls, IF_ONLINE_SALT].join('|')); }
+      return e;
+    };
+  }
 }
